@@ -3,7 +3,7 @@ name = "restaurant-langgraph-agent"
 version = "0.1.0"
 description = "Stateful restaurant order lifecycle agent built with LangGraph"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
     "langchain-groq>=1.1.3",
@@ -37,7 +37,7 @@ pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
