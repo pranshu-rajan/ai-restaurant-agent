@@ -1,8 +1,10 @@
 """FastAPI backend for the Restaurant LangGraph Agent."""
 
 import os
+import time
+from collections import defaultdict, deque
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -20,9 +22,27 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+RATE_LIMIT_REQUESTS = int(os.getenv("RATE_LIMIT_REQUESTS", "10"))
+RATE_LIMIT_WINDOW = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
+_HITS: dict[str, deque[float]] = defaultdict(deque)
+
+
+def _rate_limit(request: Request) -> None:
+    client = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    window = _HITS[client]
+    while window and now - window[0] > RATE_LIMIT_WINDOW:
+        window.popleft()
+    if len(window) >= RATE_LIMIT_REQUESTS:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Rate limit exceeded — max {RATE_LIMIT_REQUESTS} orders per {RATE_LIMIT_WINDOW}s.",
+        )
+    window.append(now)
+
 
 class OrderRequest(BaseModel):
-    messages: list[str] = Field(..., min_length=1)
+    messages: list[str] = Field(..., min_length=1, max_length=10)
     cook_outcomes: list[bool] | None = None
     serve_outcomes: list[bool] | None = None
 
@@ -43,7 +63,8 @@ def get_orders():
 
 
 @app.post("/order")
-def create_order(payload: OrderRequest):
+def create_order(payload: OrderRequest, request: Request):
+    _rate_limit(request)
     if not os.getenv("GROQ_API_KEY"):
         raise HTTPException(status_code=503, detail="GROQ_API_KEY is not configured.")
     state = simulate(
@@ -58,10 +79,7 @@ def create_order(payload: OrderRequest):
         available_quantity=order.get("available_quantity", 0),
         final_result=state.get("final_result", ""),
     )
-    transcript = [
-        {"role": m.type, "content": m.content}
-        for m in state.get("messages", [])
-    ]
+    transcript = [{"role": m.type, "content": m.content} for m in state.get("messages", [])]
     return {
         "order": saved,
         "status": state["status"],
