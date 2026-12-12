@@ -13,7 +13,7 @@ from restaurant_agent.db import list_orders, save_order
 
 app = FastAPI(title="Restaurant LangGraph Agent API", version="0.1.0")
 
-_origins = [o.strip() for o in os.getenv("FRONTEND_URL", "*").split(",") if o.strip()]
+_origins = [o.strip().rstrip("/") for o in os.getenv("FRONTEND_URL", "*").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
